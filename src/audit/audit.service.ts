@@ -7,7 +7,7 @@ import { AuditLog } from './entities/audit.entity';
  * Servicio de Auditoría
  *
  * Gestiona operaciones de registro de auditoría para cumplimiento normativo y propósitos forenses.
- * Proporciona operaciones CRUD para entradas de registro de auditoría y método especializado para registrar mutaciones de tareas.
+ * Solo permite consultar registros y añadir nuevos desde el propio sistema (logAction).
  */
 @Injectable()
 export class AuditService {
@@ -16,26 +16,12 @@ export class AuditService {
     private readonly auditRepository: Repository<AuditLog>,
   ) {}
 
-  async create(createAuditDto: Partial<AuditLog>) {
-    const log = this.auditRepository.create(createAuditDto);
-    return this.auditRepository.save(log);
-  }
-
   async findAll() {
     return this.auditRepository.find();
   }
 
   async findOne(id: number) {
     return this.auditRepository.findOneBy({ id });
-  }
-
-  async update(id: number, updateAuditDto: Partial<AuditLog>) {
-    await this.auditRepository.update(id, updateAuditDto);
-    return this.findOne(id);
-  }
-
-  async remove(id: number) {
-    return this.auditRepository.delete(id);
   }
 
   /**

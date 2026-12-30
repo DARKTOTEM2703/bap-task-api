@@ -27,7 +27,7 @@ export class AuthController {
         summary: 'Registro típico',
         value: {
           email: 'usuario@example.com',
-          password: 'MiPassword123',
+          password: '<tu-contraseña>',
           name: 'Juan Pérez',
         },
       },
@@ -76,7 +76,7 @@ export class AuthController {
         summary: 'Login típico',
         value: {
           email: 'usuario@example.com',
-          password: 'MiPassword123',
+          password: '<tu-contraseña>',
         },
       },
     },

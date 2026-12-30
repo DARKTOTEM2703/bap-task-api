@@ -27,7 +27,7 @@ export class RegisterDto {
    */
   @ApiProperty({
     description: 'Contraseña segura (mínimo 8 caracteres)',
-    example: 'SecureP@ssw0rd',
+    example: '<tu-contraseña>',
     type: String,
     minLength: 8,
     required: true,

@@ -18,9 +18,8 @@ async function bootstrap() {
 
   //  AGREGAR CORS CONFIGURATION
   app.enableCors({
-    origin: process.env.ALLOWED_ORIGINS?.split(',') || [
-      'http://localhost:3000',
-    ],
+    // Validado y con valor local por defecto solo fuera de producción
+    origin: process.env.ALLOWED_ORIGINS?.split(','),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization', 'x-user-id'],

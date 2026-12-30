@@ -27,7 +27,7 @@ export class LoginDto {
    */
   @ApiProperty({
     description: 'Contraseña de la cuenta (mínimo 6 caracteres)',
-    example: 'password123',
+    example: '<tu-contraseña>',
     type: String,
     minLength: 6,
     required: true,

@@ -1,6 +1,6 @@
 # API de Gestión de Tareas
 
-Sistema REST para gestión de tareas con autenticación por usuario, auditoría completa y control de acceso basado en roles.
+Sistema REST para gestión de tareas con autenticación por usuario, auditoría completa y control de acceso por propietario (no hay sistema de roles; la única distinción es una lista de administradores para leer la auditoría).
 
 ## Características
 
@@ -26,6 +26,8 @@ Sistema REST para gestión de tareas con autenticación por usuario, auditoría 
 
 ### Opción 1: Script Automático (Recomendado)
 
+Requiere tener antes el archivo `.env` (paso 3 de la instalación manual).
+
 ```bash
 git clone https://github.com/DARKTOTEM2703/bap-task-api.git
 cd bap-task-api
@@ -45,7 +47,7 @@ El script automáticamente:
  API:              http://localhost:3000
  Swagger:          http://localhost:3000/api
  phpMyAdmin:       http://localhost:8080 (user: bap_user)
- MinIO Console:    http://localhost:9001 (user: minioadmin)
+ MinIO Console:    http://localhost:9001 (user: el de tu .env)
 ```
 
 ### Opción 2: Instalación Manual
@@ -69,33 +71,32 @@ npm install
 cp .env.example .env
 ```
 
-Edita `.env` con tus valores (o usa los valores por defecto para desarrollo local):
+Edita `.env` y genera tus propias contraseñas (por ejemplo con `openssl rand -hex 24`). La aplicación no arranca si falta una variable obligatoria.
 
 ```env
 # Base de datos MySQL
 DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_USER=bap_user
-DB_PASS=bap_password
+DB_PASS=<contraseña-de-la-base>
 DB_NAME=tasks_db
-TYPEORM_SYNC=true
 
 # JWT (genera una clave segura en producción)
-JWT_SECRET=your_jwt_secret_key_minimum_32_characters_long
+JWT_SECRET=<al-menos-32-caracteres-aleatorios>
 
 # MinIO S3 (almacenamiento de archivos)
 MINIO_ENDPOINT=http://127.0.0.1:9000
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
+MINIO_ACCESS_KEY=<usuario-minio>
+MINIO_SECRET_KEY=<contraseña-minio>
 MINIO_BUCKET=tasks
 
 # Contenedores Docker
-MYSQL_ROOT_PASSWORD=root_password
+MYSQL_ROOT_PASSWORD=<contraseña-root>
 MYSQL_DATABASE=tasks_db
 MYSQL_USER=bap_user
-MYSQL_PASSWORD=bap_password
-MINIO_ROOT_USER=minioadmin
-MINIO_ROOT_PASSWORD=minioadmin
+MYSQL_PASSWORD=<contraseña-de-la-base>
+MINIO_ROOT_USER=<usuario-minio>
+MINIO_ROOT_PASSWORD=<contraseña-minio>
 
 # Aplicación
 NODE_ENV=development
@@ -111,9 +112,10 @@ docker-compose up -d
 
 Espera 20 segundos a que MySQL inicie completamente.
 
-#### 5. Ejecutar la aplicación
+#### 5. Crear el esquema y ejecutar la aplicación
 
 ```bash
+npm run migration:run
 npm run start:dev
 ```
 
@@ -136,8 +138,8 @@ Desde aquí puedes probar todos los endpoints directamente en el navegador.
 |----------|-----|--------------|
 | **API REST** | http://localhost:3000 | - |
 | **Swagger UI** | http://localhost:3000/api | - |
-| **phpMyAdmin** | http://localhost:8080 | user: `bap_user` / pass: `bap_password` |
-| **MinIO Console** | http://localhost:9001 | user: `minioadmin` / pass: `minioadmin` |
+| **phpMyAdmin** | http://localhost:8080 | `MYSQL_USER` / `MYSQL_PASSWORD` de tu `.env` |
+| **MinIO Console** | http://localhost:9001 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` de tu `.env` |
 
 ### Ejemplos de Uso
 
@@ -147,7 +149,7 @@ curl -X POST http://localhost:3000/auth/register \
   -H "Content-Type: application/json" \
   -d '{
     "email": "developer@example.com",
-    "password": "SecurePassword123",
+    "password": "<tu-contraseña>",
     "name": "Jafeth Developer"
   }'
 ```
@@ -276,7 +278,7 @@ Formatos permitidos: **PDF, PNG, JPG** (máximo 5MB)
 
 Todas las acciones se registran automáticamente:
 - CREATE_TASK, UPDATE_TASK, DELETE_TASK, UPLOAD_FILE
-- Accesible via `GET /audit` (requiere autenticación)
+- Solo lectura via `GET /audit` y `GET /audit/:id`, restringida a los usuarios de `ADMIN_USER_IDS` (403 para el resto). La API no permite crear, editar ni borrar registros
 
 ## Configuración Avanzada
 
@@ -289,10 +291,10 @@ DB_PORT              # Puerto MySQL (default: 3306)
 DB_USER              # Usuario MySQL
 DB_PASS              # Contraseña MySQL
 DB_NAME              # Nombre de base de datos
-TYPEORM_SYNC         # Auto-crear tablas (true/false)
 
 # JWT
 JWT_SECRET           # Clave secreta (min 32 caracteres)
+ADMIN_USER_IDS       # UUIDs de administradores, separados por coma (vacío = ninguno)
 
 # MinIO S3
 MINIO_ENDPOINT       # URL de MinIO
@@ -301,7 +303,7 @@ MINIO_SECRET_KEY     # Secret key
 MINIO_BUCKET         # Nombre del bucket
 
 # Aplicación
-NODE_ENV             # development | production | test
+NODE_ENV             # development | production | test (obligatoria)
 PORT                 # Puerto (default: 3000)
 ALLOWED_ORIGINS      # CORS origins (separadas por coma)
 ```
@@ -325,7 +327,30 @@ docker-compose logs -f
 docker-compose exec db mysql -u bap_user -p tasks_db
 ```
 
+## Migraciones y producción
+
+El esquema cambia solo mediante migraciones (`synchronize` está desactivado).
+
+```bash
+npm run migration:run       # compila y aplica las pendientes (desarrollo)
+npm run build && npm run migration:run:prod   # en el servidor, antes de arrancar
+npm run migration:check     # falla si las entidades difieren del esquema
+npm run migration:revert    # deshace la última
+```
+
+Si la base ya fue creada con `synchronize`, respáldala, verifica que coincide y marca la migración inicial como aplicada sin ejecutarla:
+
+```bash
+npm run build && npx typeorm migration:run -d dist/database/data-source.js --fake
+```
+
+Con `NODE_ENV=production` el arranque exige `ALLOWED_ORIGINS` sin comodines, un usuario de base distinto de `root` y secretos que no sean de ejemplo (`DB_PASS` de 12+ caracteres, `JWT_SECRET` de 32+, `MINIO_ACCESS_KEY` de 8+, `MINIO_SECRET_KEY` de 16+).
+
+El bucket es privado: la `url` que devuelve la subida no es descargable sin firma, y todavía no existe un endpoint de descarga.
+
 ## Testing
+
+Las pruebas e2e necesitan MySQL con las migraciones aplicadas y MinIO.
 
 ```bash
 # Tests unitarios
@@ -363,7 +388,7 @@ npm run test:cov
      -H "Content-Type: application/json" \
      -d '{
        "email": "test@example.com",
-       "password": "Password123",
+       "password": "<tu-contraseña>",
        "name": "Test User"
      }'
    ```
@@ -403,7 +428,7 @@ docker-compose logs db
 ### "MinIO bucket not found"
 MinIO crea el bucket automáticamente al primer upload. Si necesitas configurarlo manualmente:
 - Ve a http://localhost:9001
-- Usa credenciales: `minioadmin` / `minioadmin`
+- Usa `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` de tu `.env`
 
 ### "JWT_SECRET too short"
 Genera una clave segura:

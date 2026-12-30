@@ -31,6 +31,10 @@ echo -e "${YELLOW}▶ Instalando dependencias...${NC}"
 npm install --silent
 
 echo ""
+echo -e "${YELLOW}▶ Aplicando migraciones...${NC}"
+npm run --silent migration:run
+
+echo ""
 echo -e "${GREEN}=========================================${NC}"
 echo -e "${GREEN}✓ SISTEMA LISTO${NC}"
 echo -e "${GREEN}=========================================${NC}"
@@ -40,7 +44,7 @@ echo ""
 echo -e "${GREEN} API:${NC}              http://localhost:3000"
 echo -e "${GREEN} Swagger:${NC}          http://localhost:3000/api"
 echo -e "${GREEN} phpMyAdmin:${NC}       http://localhost:8080 (user: bap_user)"
-echo -e "${GREEN} MinIO Console:${NC}    http://localhost:9001 (user: minioadmin)"
+echo -e "${GREEN} MinIO Console:${NC}    http://localhost:9001 (user: MINIO_ROOT_USER de tu .env)"
 echo ""
 echo -e "${YELLOW}Para probar los endpoints, ejecuta en otra terminal:${NC}"
 echo "   ./test-api.sh"

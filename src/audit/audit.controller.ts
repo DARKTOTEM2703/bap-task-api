@@ -1,13 +1,4 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -16,51 +7,29 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import { AuditService } from './audit.service';
-import { CreateAuditDto } from './dto/create-audit.dto';
-import { UpdateAuditDto } from './dto/update-audit.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { AdminGuard } from './admin.guard';
 
 /**
  * Controlador de Auditoría
  *
- * Gestiona las operaciones CRUD sobre los registros de auditoría del sistema.
- * Requiere autenticación JWT para todos los endpoints.
+ * Solo lectura y solo para administradores. Los registros los escribe el propio
+ * sistema (AuditService.logAction); la API no permite crearlos, editarlos ni borrarlos.
  * Los registros de auditoría rastrean todas las mutaciones de tareas para cumplimiento normativo.
  */
 @ApiTags('audit')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, AdminGuard)
 @Controller('audit')
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
-
-  /**
-   * POST /audit
-   * Crea un nuevo registro de auditoría manualmente (uso avanzado)
-   */
-  @Post()
-  @ApiOperation({
-    summary: 'Crear registro de auditoría manual',
-    description:
-      'Crea un registro de auditoría. Normalmente los registros se crean automáticamente.',
-  })
-  @ApiResponse({
-    status: 201,
-    description: 'Registro de auditoría creado exitosamente',
-  })
-  @ApiResponse({
-    status: 401,
-    description: 'No autorizado',
-  })
-  create(@Body() createAuditDto: CreateAuditDto) {
-    return this.auditService.create(createAuditDto);
-  }
 
   /**
    * GET /audit
    * Obtiene todos los registros de auditoría del sistema
    */
   @Get()
+  @ApiResponse({ status: 403, description: 'Requiere administrador' })
   @ApiOperation({
     summary: 'Listar todos los registros de auditoría',
     description:
@@ -95,6 +64,7 @@ export class AuditController {
    * Obtiene un registro de auditoría específico por ID
    */
   @Get(':id')
+  @ApiResponse({ status: 403, description: 'Requiere administrador' })
   @ApiOperation({
     summary: 'Obtener registro de auditoría por ID',
     description:
@@ -116,61 +86,5 @@ export class AuditController {
   })
   findOne(@Param('id') id: string) {
     return this.auditService.findOne(+id);
-  }
-
-  /**
-   * PATCH /audit/:id
-   * Actualiza parcialmente un registro de auditoría (uso restringido)
-   */
-  @Patch(':id')
-  @ApiOperation({
-    summary: 'Actualizar registro de auditoría',
-    description:
-      'Actualiza un registro de auditoría. NOTA: Los registros de auditoría deberían ser inmutables en producción.',
-  })
-  @ApiParam({
-    name: 'id',
-    type: Number,
-    description: 'ID del registro de auditoría',
-    example: 1,
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Registro actualizado',
-  })
-  @ApiResponse({
-    status: 404,
-    description: 'Registro no encontrado',
-  })
-  update(@Param('id') id: string, @Body() updateAuditDto: UpdateAuditDto) {
-    return this.auditService.update(+id, updateAuditDto);
-  }
-
-  /**
-   * DELETE /audit/:id
-   * Elimina un registro de auditoría (uso restringido)
-   */
-  @Delete(':id')
-  @ApiOperation({
-    summary: 'Eliminar registro de auditoría',
-    description:
-      'Elimina un registro de auditoría. NOTA: Los registros de auditoría deberían ser inmutables en producción.',
-  })
-  @ApiParam({
-    name: 'id',
-    type: Number,
-    description: 'ID del registro de auditoría',
-    example: 1,
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Registro eliminado',
-  })
-  @ApiResponse({
-    status: 404,
-    description: 'Registro no encontrado',
-  })
-  remove(@Param('id') id: string) {
-    return this.auditService.remove(+id);
   }
 }
