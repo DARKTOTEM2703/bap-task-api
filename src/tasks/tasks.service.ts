@@ -142,15 +142,33 @@ export class TasksService {
     return task;
   }
 
-  async update(id: number, updateTaskDto: UpdateTaskDto, userId: string) {
-    const task = await this.findOne(id);
-
-    // Validar autorización: solo propietario de tareas privadas, cualquiera para públicas
-    if (!task.isPublic && task.userId !== userId) {
-      throw new ForbiddenException(
-        'Solo puedes actualizar tus propias tareas privadas',
-      );
+  /**
+   * Adjunto de una tarea, con los mismos permisos que leerla: el dueño o,
+   * si es pública, cualquier usuario autenticado.
+   */
+  async getFile(id: number, userId: string) {
+    const task = await this.findOne(id, userId);
+    if (!task.fileKey) {
+      throw new NotFoundException(`Task #${id} has no attachment`);
     }
+    const file = await this.storageService.downloadFile(task.fileKey);
+    return { ...file, filename: task.fileName ?? 'adjunto' };
+  }
+
+  /**
+   * Escritura (editar, borrar, adjuntar): solo el propietario, también en
+   * tareas públicas. `isPublic` abre únicamente la lectura.
+   */
+  private async findOwned(id: number, userId: string) {
+    const task = await this.findOne(id);
+    if (task.userId !== userId) {
+      throw new ForbiddenException('Solo puedes modificar tus propias tareas');
+    }
+    return task;
+  }
+
+  async update(id: number, updateTaskDto: UpdateTaskDto, userId: string) {
+    await this.findOwned(id, userId);
 
     await this.tasksRepository.update(id, updateTaskDto);
 
@@ -166,14 +184,7 @@ export class TasksService {
   }
 
   async remove(id: number, userId: string) {
-    const task = await this.findOne(id);
-
-    // Validar autorización: solo propietario de tareas privadas, cualquiera para públicas
-    if (!task.isPublic && task.userId !== userId) {
-      throw new ForbiddenException(
-        'Solo puedes eliminar tus propias tareas privadas',
-      );
-    }
+    const task = await this.findOwned(id, userId);
 
     await this.tasksRepository.delete(id);
 
@@ -202,14 +213,7 @@ export class TasksService {
     message: string;
     file: { url: string; filename: string; size: number; mimetype: string };
   }> {
-    const task = await this.findOne(id);
-
-    // Validar autorización: solo propietario de tareas privadas, cualquiera para públicas
-    if (!task.isPublic && task.userId !== userId) {
-      throw new ForbiddenException(
-        'No tienes permiso para cargar archivos en esta tarea',
-      );
-    }
+    await this.findOwned(id, userId);
 
     // Este método no se usa directamente. Usar uploadFileStream() en su lugar
     throw new BadRequestException(
@@ -236,14 +240,7 @@ export class TasksService {
     url: string;
     filename: string;
   }> {
-    const task = await this.findOne(id);
-
-    // Validar autorización
-    if (!task.isPublic && task.userId !== userId) {
-      throw new ForbiddenException(
-        'No tienes permiso para cargar archivos en esta tarea',
-      );
-    }
+    await this.findOwned(id, userId);
 
     try {
       // Subir stream directamente a MinIO
@@ -254,9 +251,12 @@ export class TasksService {
         id,
       );
 
+      // El bucket es privado: se publica la ruta autenticada de descarga
+      const url = `/tasks/${id}/file`;
+
       // Actualizar tarea con datos del archivo
       await this.tasksRepository.update(id, {
-        fileUrl: fileData.url,
+        fileUrl: url,
         fileName: filename,
         fileKey: fileData.key,
       });
@@ -264,10 +264,10 @@ export class TasksService {
       // Registrar en auditoría
       await this.auditService.logAction(userId, 'UPLOAD_FILE', id, {
         filename,
-        url: fileData.url,
+        url,
       });
 
-      return fileData;
+      return { url, filename };
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown error';
       this.logger.error(

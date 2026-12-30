@@ -2,12 +2,15 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   S3Client,
   HeadBucketCommand,
   CreateBucketCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
+  NoSuchKey,
 } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { ConfigService } from '@nestjs/config';
@@ -256,7 +259,8 @@ export class StorageService {
           Metadata: {
             'task-id': taskId.toString(),
             'uploaded-at': new Date().toISOString(),
-            'original-name': filename,
+            // Las cabeceras S3 solo admiten ASCII
+            'original-name': encodeURIComponent(filename),
           },
         },
         queueSize: 4,
@@ -299,6 +303,36 @@ export class StorageService {
       throw new InternalServerErrorException(
         `Error uploading file: ${errorMessage}`,
       );
+    }
+  }
+
+  /**
+   * Abre un archivo del bucket privado para entregarlo por la API.
+   * El control de acceso lo hace quien llama.
+   */
+  async downloadFile(
+    fileKey: string,
+  ): Promise<{ stream: Readable; contentType: string; length?: number }> {
+    const bucket = this.configService.getOrThrow<string>('MINIO_BUCKET');
+
+    try {
+      const object = await this.s3Client.send(
+        new GetObjectCommand({ Bucket: bucket, Key: fileKey }),
+      );
+      return {
+        stream: object.Body as Readable,
+        contentType: object.ContentType ?? 'application/octet-stream',
+        length: object.ContentLength,
+      };
+    } catch (error) {
+      if (error instanceof NoSuchKey) {
+        throw new NotFoundException('El archivo ya no está disponible');
+      }
+      this.logger.error(
+        `Error downloading file: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw new InternalServerErrorException('No se pudo descargar el archivo');
     }
   }
 }

@@ -40,6 +40,12 @@ export const envSchema = Joi.object({
     .when('NODE_ENV', { is: 'production', then: Joi.string().invalid('root') }),
   DB_PASS: secret(12),
   DB_NAME: Joi.string().required(),
+  DB_SSL: Joi.boolean().default(false),
+  DB_SSL_CA: Joi.string().allow('').default(''),
+  // Sin TLS permite que un intermediario suplante la llave del servidor
+  DB_ALLOW_PUBLIC_KEY_RETRIEVAL: Joi.boolean()
+    .default(false)
+    .when('NODE_ENV', { is: 'production', then: Joi.valid(false) }),
   JWT_SECRET: secret(32).min(32),
   ADMIN_USER_IDS: Joi.string().allow('').default(''),
   MINIO_ENDPOINT: Joi.string()

@@ -14,9 +14,9 @@ Un backend pequeño donde importan las bases: quién puede ver cada recurso, qu�
 |---|---|
 | Registro e inicio de sesión (contraseñas con bcrypt, JWT) | Implementado |
 | CRUD de tareas, paginación, filtros y orden con lista permitida | Implementado |
-| Adjuntos PDF/PNG/JPG de hasta 5 MB a MinIO | Implementado |
+| Adjuntos PDF/PNG/JPG de hasta 5 MB a MinIO, con descarga autenticada | Implementado |
 | Auditoría de cambios, de solo lectura y solo para administradores | Implementado |
-| Migración de esquema (sin `synchronize`) | Implementado |
+| Migraciones de esquema (sin `synchronize`) | Implementado |
 | Swagger en `/api` (fuera de producción) | Implementado |
 | Roles | No existen; los administradores son una lista de IDs |
 
@@ -76,7 +76,7 @@ MINIO_ROOT_USER=
 MINIO_ROOT_PASSWORD=
 ```
 
-Deben coincidir con `DB_*` y `MINIO_*`. Con `NODE_ENV=production` la app rechaza secretos cortos o de ejemplo, el usuario `root` y `*` como origen CORS.
+Deben coincidir con `DB_*` y `MINIO_*`. MySQL 8 exige un canal cifrado para el primer inicio de sesión: en producción usa `DB_SSL=true` (y `DB_SSL_CA` si el certificado no es de una autoridad pública); `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true` es solo para el MySQL local. Con `NODE_ENV=production` la app rechaza secretos cortos o de ejemplo, el usuario `root` y `*` como origen CORS.
 
 ## Endpoints
 
@@ -84,7 +84,8 @@ Deben coincidir con `DB_*` y `MINIO_*`. Con `NODE_ENV=production` la app rechaza
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | Público |
 | `POST /tasks`, `GET /tasks`, `GET /tasks/:id` | Autenticado; privadas solo para su dueño |
-| `PUT /tasks/:id`, `DELETE /tasks/:id`, `POST /tasks/:id/upload` | Autenticado; ver limitaciones |
+| `GET /tasks/:id/file` | Descarga del adjunto; mismos permisos que leer la tarea |
+| `PUT /tasks/:id`, `DELETE /tasks/:id`, `POST /tasks/:id/upload` | Solo el dueño de la tarea, también si es pública |
 | `GET /audit`, `GET /audit/:id` | Solo IDs en `ADMIN_USER_IDS` |
 
 ## Pruebas
@@ -94,22 +95,27 @@ npm test              # unitarias
 npm run test:e2e      # requiere MySQL y MinIO con .env configurado
 ```
 
-Verificación del 30-dic-2026: compilación y lint sin errores; unitarias **16/16**; e2e **5/6** con MySQL 8 desechable. La prueba de adjuntos no se pudo ejecutar: la imagen de MinIO no se pudo descargar (ni `minio/minio` de Docker Hub ni la de quay.io), por lo que `docker compose up` puede fallar en ese servicio.
+Verificación del 30-dic-2026 (local): compilación y lint sin errores; unitarias **26/26**; e2e **14/14** con MySQL 8 y MinIO desechables.
+
+El workflow `CI` corre lint, compilación, unitarias, migraciones, comprobación de esquema y e2e en cada PR y en `master`.
+
+MinIO ya no publica imágenes oficiales descargables; `docker-compose.yml` usa la de Chainguard fijada por digest.
 
 ## Seguridad y decisiones técnicas
 
 - **Fallar al arrancar:** Joi valida el entorno sin incluir secretos en los mensajes de error.
-- **Archivos:** límite de tamaño en `Content-Length` y durante la recepción, y validación de tipo.
+- **Archivos:** límite de tamaño en `Content-Length` y durante la recepción, validación de tipo declarado y bucket privado: solo se descargan a través de la API.
+- **Escritura solo del dueño:** hacer pública una tarea abre la lectura, no la edición, el borrado ni los adjuntos.
 - **Auditoría sin escritura por API:** los registros solo los crea el propio sistema.
 - **Migraciones explícitas** en lugar de sincronización automática.
 
 ## Limitaciones conocidas
 
-- **Una tarea pública puede editarse, borrarse o recibir archivos de cualquier usuario autenticado.** Es el comportamiento actual, no una garantía deseable para producción.
-- La URL del adjunto apunta al bucket, sin firma temporal.
+- El tipo de archivo se valida por lo que declara el cliente, no por su contenido.
+- Borrar una tarea o reemplazar su adjunto deja el objeto anterior en el almacenamiento.
 - Sin límite de intentos en el inicio de sesión ni cabeceras con `helmet`.
 - La auditoría se devuelve sin paginar.
-- El workflow de GitHub es un escaneo de secretos; no ejecuta compilación ni pruebas.
+- El repositorio no escanea secretos en CI; `ggshield` corre en el hook local de pre-commit.
 
 ## Uso de IA
 
@@ -117,4 +123,4 @@ Salvo las últimas correcciones, el historial no registra coautoría de agentes 
 
 ## English summary
 
-NestJS task API with JWT auth, owner-based access, S3-compatible attachments, admin-only read-only audit log, validated configuration and explicit migrations. Not deployed. Known gap: public tasks can be modified by any authenticated user.
+NestJS task API with JWT auth, owner-based access, S3-compatible attachments with authenticated download, admin-only read-only audit log, validated configuration and explicit migrations. Public tasks are readable by any authenticated user but writable only by their owner. Not deployed.

@@ -43,6 +43,7 @@ describe('Validación de variables de entorno', () => {
   it.each([
     ['ALLOWED_ORIGINS', '*'],
     ['DB_USER', 'root'],
+    ['DB_ALLOW_PUBLIC_KEY_RETRIEVAL', 'true'],
     ['DB_PASS', 'your_database_password'],
     ['DB_PASS', 'corta'],
     ['JWT_SECRET', 'your_jwt_secret_key_minimum_32_characters_long'],
