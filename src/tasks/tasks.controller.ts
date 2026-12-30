@@ -11,6 +11,9 @@ import {
   BadRequestException,
   Request,
   Logger,
+  Header,
+  ParseIntPipe,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -56,6 +59,8 @@ export class TasksController {
     MAX_SIZE_BYTES: 5 * 1024 * 1024, // 5MB
     ALLOWED_MIMES: ['application/pdf', 'image/png', 'image/jpeg'] as const,
     ALLOWED_EXTENSIONS: ['.pdf', '.png', '.jpg', '.jpeg'] as const,
+    // La clave del objeto añade prefijo y debe caber en varchar(255)
+    MAX_FILENAME_LENGTH: 150,
   } as const;
 
   constructor(private readonly tasksService: TasksService) {}
@@ -75,7 +80,11 @@ export class TasksController {
     const logger = new Logger('TasksController.parseMultipartBuffer');
 
     return new Promise((resolve, reject) => {
-      const bb = Busboy({ headers: { 'content-type': contentType } });
+      const bb = Busboy({
+        headers: { 'content-type': contentType },
+        // Los nombres con acentos llegan en UTF-8, no en latin1
+        defParamCharset: 'utf8',
+      });
       let fileBuffer: Buffer | null = null;
       let filename = '';
       let mimetype = '';
@@ -88,6 +97,16 @@ export class TasksController {
 
         filename = info.filename;
         mimetype = info.mimeType || 'application/octet-stream';
+
+        if (filename.length > this.FILE_VALIDATION.MAX_FILENAME_LENGTH) {
+          file.resume();
+          reject(
+            new BadRequestException(
+              `Nombre de archivo demasiado largo (máximo ${this.FILE_VALIDATION.MAX_FILENAME_LENGTH} caracteres)`,
+            ),
+          );
+          return;
+        }
 
         // Validar MIME type
         if (
@@ -368,13 +387,13 @@ export class TasksController {
 
   /**
    * PUT /tasks/:id
-   * Actualiza completamente una tarea. Solo el propietario de la tarea privada o cualquiera para pública.
+   * Actualiza una tarea. Solo su propietario, aunque sea pública.
    */
   @Put(':id')
   @ApiOperation({
     summary: 'Actualizar tarea',
     description:
-      'Actualiza una tarea. Solo el propietario puede editar tareas privadas.',
+      'Actualiza una tarea. Solo el propietario puede editarla, aunque sea pública.',
   })
   @ApiParam({
     name: 'id',
@@ -404,13 +423,13 @@ export class TasksController {
 
   /**
    * DELETE /tasks/:id
-   * Elimina una tarea del sistema. Solo el propietario de la tarea privada o cualquiera para pública.
+   * Elimina una tarea del sistema. Solo su propietario, aunque sea pública.
    */
   @Delete(':id')
   @ApiOperation({
     summary: 'Eliminar tarea',
     description:
-      'Elimina una tarea permanentemente. Solo el propietario puede eliminar tareas privadas.',
+      'Elimina una tarea permanentemente. Solo el propietario, aunque sea pública.',
   })
   @ApiParam({
     name: 'id',
@@ -435,6 +454,40 @@ export class TasksController {
   }
 
   /**
+   * GET /tasks/:id/file
+   * Entrega el adjunto desde el bucket privado, con los permisos de lectura
+   * de la tarea.
+   */
+  @Get(':id/file')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @ApiOperation({
+    summary: 'Descargar el archivo adjunto',
+    description:
+      'El propietario o, si la tarea es pública, cualquier usuario autenticado.',
+  })
+  @ApiParam({ name: 'id', type: Number, description: 'ID de la tarea' })
+  @ApiResponse({ status: 200, description: 'Contenido del archivo' })
+  @ApiResponse({ status: 403, description: 'La tarea es privada y ajena' })
+  @ApiResponse({ status: 404, description: 'Sin tarea o sin adjunto' })
+  async downloadFile(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
+  ): Promise<StreamableFile> {
+    const file = await this.tasksService.getFile(id, req.user.id);
+    const ascii = file.filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
+    const utf8 = encodeURIComponent(file.filename).replace(
+      /['()*]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+
+    return new StreamableFile(file.stream, {
+      type: file.contentType,
+      length: file.length,
+      disposition: `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`,
+    });
+  }
+
+  /**
    * POST /tasks/:id/upload
    * Carga un archivo adjunto a una tarea usando streams puros.
    * Valida tamaño, tipo MIME y extensión mientras se recibe.
@@ -443,7 +496,11 @@ export class TasksController {
   @ApiOperation({
     summary: 'Subir archivo adjunto a tarea (streams)',
     description:
-      'Carga un archivo (PDF, PNG, JPG max 5MB) usando streams puros. Más eficiente para archivos grandes.',
+      'Carga un archivo (PDF, PNG, JPG max 5MB) usando streams puros. Más eficiente para archivos grandes. Solo el propietario de la tarea.',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Solo el propietario puede adjuntar archivos',
   })
   @ApiConsumes('multipart/form-data')
   @ApiParam({
@@ -476,7 +533,7 @@ export class TasksController {
         file: {
           type: 'object',
           properties: {
-            url: { type: 'string', example: 'https://minio:9000/tasks/...' },
+            url: { type: 'string', example: '/tasks/1/file' },
             filename: { type: 'string', example: 'documento.pdf' },
             size: { type: 'number', example: 1024000 },
             mimetype: { type: 'string', example: 'application/pdf' },

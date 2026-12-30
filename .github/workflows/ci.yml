@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: tasks_db
+          MYSQL_USER: ci_user
+          # La base solo existe durante la corrida; no hay credenciales fijas
+          MYSQL_PASSWORD: ${{ github.sha }}
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: ci_user
+      DB_PASS: ${{ github.sha }}
+      DB_NAME: tasks_db
+      # MySQL desechable sin TLS
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
+      MINIO_ENDPOINT: http://127.0.0.1:9000
+      MINIO_BUCKET: tasks
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - name: Lint
+        run: npx eslint "{src,test}/**/*.ts"
+      - name: Compilar
+        run: npm run build
+      - name: Pruebas unitarias
+        run: npm test
+
+      - name: Credenciales desechables y MinIO
+        run: |
+          access="ci$(openssl rand -hex 8)"
+          secret="$(openssl rand -hex 24)"
+          jwt="$(openssl rand -hex 32)"
+          printf '::add-mask::%s\n' "$secret" "$jwt"
+          {
+            echo "MINIO_ACCESS_KEY=$access"
+            echo "MINIO_SECRET_KEY=$secret"
+            echo "JWT_SECRET=$jwt"
+          } >> "$GITHUB_ENV"
+          docker run -d --name minio -p 127.0.0.1:9000:9000 \
+            -e MINIO_ROOT_USER="$access" -e MINIO_ROOT_PASSWORD="$secret" \
+            cgr.dev/chainguard/minio@sha256:b0fc52c15a40ea904b64ee10dbc6a4c2031c7244b3b73c9c4147f05ae712e6f5 \
+            server /data
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors \
+            http://127.0.0.1:9000/minio/health/live
+
+      - name: Migraciones y esquema al día
+        run: |
+          npm run migration:run:prod
+          npm run migration:check
+      - name: Pruebas de punta a punta
+        run: npm run test:e2e -- --runInBand

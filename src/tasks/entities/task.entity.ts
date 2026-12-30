@@ -50,7 +50,7 @@ export class Task {
    * Entre 10 y 2000 caracteres según validación del DTO
    * Incluye instrucciones y contexto completo
    */
-  @Column()
+  @Column({ length: 2000 })
   description: string;
 
   /**
@@ -78,7 +78,7 @@ export class Task {
    * Campo de texto libre con máximo 1000 caracteres
    * Opcional, puede ser null
    */
-  @Column({ nullable: true })
+  @Column({ length: 1000, nullable: true })
   comments: string;
 
   /**

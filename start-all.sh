@@ -46,7 +46,4 @@ echo -e "${GREEN} Swagger:${NC}          http://localhost:3000/api"
 echo -e "${GREEN} phpMyAdmin:${NC}       http://localhost:8080 (user: bap_user)"
 echo -e "${GREEN} MinIO Console:${NC}    http://localhost:9001 (user: MINIO_ROOT_USER de tu .env)"
 echo ""
-echo -e "${YELLOW}Para probar los endpoints, ejecuta en otra terminal:${NC}"
-echo "   ./test-api.sh"
-echo ""
 npm run start:dev

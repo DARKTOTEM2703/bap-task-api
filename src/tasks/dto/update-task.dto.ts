@@ -135,7 +135,7 @@ export class UpdateTaskDto {
    */
   @ApiProperty({
     description:
-      'Si es true, visible para todos. Si es false, solo para el propietario',
+      'Si es true, todos pueden verla. Si es false, solo el propietario. La escritura siempre es del propietario',
     example: false,
     type: Boolean,
     required: false,

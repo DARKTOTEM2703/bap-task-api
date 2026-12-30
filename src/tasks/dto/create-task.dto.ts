@@ -157,13 +157,13 @@ export class CreateTaskDto {
 
   /**
    * Indicador de visibilidad pública (opcional)
-   * - true: La tarea es visible, editable y eliminable por cualquier usuario autenticado
-   * - false: Solo el propietario puede ver, editar y eliminar la tarea (privada)
+   * - true: cualquier usuario autenticado puede verla; solo el propietario la modifica
+   * - false: solo el propietario puede verla y modificarla (privada)
    * Por defecto es false (privada)
    */
   @ApiProperty({
     description:
-      'Define si la tarea es pública (todos pueden acceder) o privada (solo el propietario)',
+      'Pública: todos pueden verla. Privada: solo el propietario. En ambos casos solo el propietario la modifica.',
     example: false,
     type: Boolean,
     default: false,
