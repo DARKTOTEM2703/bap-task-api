@@ -167,6 +167,23 @@ export class TasksService {
     return task;
   }
 
+  async assertOwner(id: number, userId: string): Promise<void> {
+    await this.findOwned(id, userId);
+  }
+
+  /**
+   * Borra un adjunto que ya no usa ninguna tarea. Un fallo del almacenamiento
+   * no revierte la operación principal: StorageService lo registra.
+   */
+  private async discardFile(fileKey?: string | null): Promise<void> {
+    if (!fileKey) return;
+    try {
+      await this.storageService.deleteFile(fileKey);
+    } catch {
+      this.logger.warn(`Objeto huérfano en el almacenamiento: ${fileKey}`);
+    }
+  }
+
   async update(id: number, updateTaskDto: UpdateTaskDto, userId: string) {
     await this.findOwned(id, userId);
 
@@ -187,6 +204,7 @@ export class TasksService {
     const task = await this.findOwned(id, userId);
 
     await this.tasksRepository.delete(id);
+    await this.discardFile(task.fileKey);
 
     // Registra el evento de eliminación con metadatos relevantes de la tarea
     await this.auditService.logAction(userId, 'DELETE_TASK', id, {
@@ -240,7 +258,7 @@ export class TasksService {
     url: string;
     filename: string;
   }> {
-    await this.findOwned(id, userId);
+    const task = await this.findOwned(id, userId);
 
     try {
       // Subir stream directamente a MinIO
@@ -260,6 +278,10 @@ export class TasksService {
         fileName: filename,
         fileKey: fileData.key,
       });
+
+      if (task.fileKey !== fileData.key) {
+        await this.discardFile(task.fileKey);
+      }
 
       // Registrar en auditoría
       await this.auditService.logAction(userId, 'UPLOAD_FILE', id, {

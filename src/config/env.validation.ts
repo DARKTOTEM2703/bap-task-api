@@ -46,7 +46,15 @@ export const envSchema = Joi.object({
   DB_ALLOW_PUBLIC_KEY_RETRIEVAL: Joi.boolean()
     .default(false)
     .when('NODE_ENV', { is: 'production', then: Joi.valid(false) }),
-  JWT_SECRET: secret(32).min(32),
+  // Firma las sesiones: el valor de ejemplo no se admite en ningún entorno
+  JWT_SECRET: Joi.string()
+    .required()
+    .min(32)
+    .pattern(INSECURE, { invert: true, name: 'ejemplo' })
+    .messages({
+      'string.pattern.invert.name':
+        '{{#label}} usa un valor de ejemplo o de fábrica',
+    }),
   ADMIN_USER_IDS: Joi.string().allow('').default(''),
   MINIO_ENDPOINT: Joi.string()
     .uri({ scheme: ['http', 'https'] })

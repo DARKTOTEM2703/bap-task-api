@@ -27,6 +27,7 @@ import {
 } from '@nestjs/swagger';
 import { Readable } from 'stream';
 import Busboy from 'busboy';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { TasksService } from './tasks.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
@@ -90,8 +91,24 @@ export class TasksController {
       let mimetype = '';
 
       bb.on('file', (fieldname, file, info) => {
+        // Antes de cualquier salida: un stream sin manejador de 'error'
+        // termina el proceso, también cuando la parte se descarta
+        file.on('error', (error: Error) => {
+          reject(
+            new BadRequestException(
+              `Error procesando archivo: ${error.message}`,
+            ),
+          );
+        });
+
         if (fieldname !== 'file') {
           file.resume(); // Ignorar campos que no sean 'file'
+          return;
+        }
+
+        if (!info.filename) {
+          file.resume();
+          reject(new BadRequestException('El archivo no tiene nombre'));
           return;
         }
 
@@ -162,14 +179,6 @@ export class TasksController {
             );
             return;
           }
-        });
-
-        file.on('error', (error: Error) => {
-          reject(
-            new BadRequestException(
-              `Error procesando archivo: ${error.message}`,
-            ),
-          );
         });
       });
 
@@ -493,6 +502,8 @@ export class TasksController {
    * Valida tamaño, tipo MIME y extensión mientras se recibe.
    */
   @Post(':id/upload')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Subir archivo adjunto a tarea (streams)',
     description:
@@ -591,6 +602,9 @@ export class TasksController {
         ).toFixed(2)}MB (máximo 5MB)`,
       );
     }
+
+    // Permisos antes de recibir el cuerpo
+    await this.tasksService.assertOwner(taskId, req.user.id);
 
     return new Promise((resolve, reject) => {
       let totalSize = 0;

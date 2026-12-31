@@ -63,6 +63,16 @@ describe('Validación de variables de entorno', () => {
     expect(error?.message).not.toContain(value);
   });
 
+  it('rechaza el JWT_SECRET de ejemplo también en desarrollo', () => {
+    expect(
+      errorFor({
+        ...production(),
+        NODE_ENV: 'development',
+        JWT_SECRET: 'your_jwt_secret_key_minimum_32_characters_long',
+      }),
+    ).toBe('JWT_SECRET');
+  });
+
   it('en desarrollo usa el origen CORS local', () => {
     const { value } = envSchema.validate({
       ...production(),

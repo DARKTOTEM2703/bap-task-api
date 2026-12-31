@@ -43,7 +43,7 @@ echo -e "${YELLOW}Iniciando backend en modo desarrollo...${NC}"
 echo ""
 echo -e "${GREEN} API:${NC}              http://localhost:3000"
 echo -e "${GREEN} Swagger:${NC}          http://localhost:3000/api"
-echo -e "${GREEN} phpMyAdmin:${NC}       http://localhost:8080 (user: bap_user)"
+echo -e "${GREEN} phpMyAdmin:${NC}       http://localhost:8080 (pide MYSQL_USER y MYSQL_PASSWORD)"
 echo -e "${GREEN} MinIO Console:${NC}    http://localhost:9001 (user: MINIO_ROOT_USER de tu .env)"
 echo ""
 npm run start:dev
