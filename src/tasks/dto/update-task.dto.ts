@@ -5,11 +5,16 @@ import {
   IsEnum,
   IsArray,
   IsBoolean,
+  Matches,
+  ArrayMaxSize,
+  ValidateIf,
   MinLength,
   MaxLength,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { TaskStatus } from '../entities/task.entity';
+
+import { DATE_PREFIX } from './date-format';
 
 /**
  * DTO para actualizar una tarea existente
@@ -33,7 +38,7 @@ export class UpdateTaskDto {
     required: false,
   })
   @IsString()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @MinLength(3)
   @MaxLength(200)
   title?: string;
@@ -51,7 +56,7 @@ export class UpdateTaskDto {
     required: false,
   })
   @IsString()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @MinLength(10)
   @MaxLength(2000)
   description?: string;
@@ -67,7 +72,8 @@ export class UpdateTaskDto {
     format: 'date-time',
     required: false,
   })
-  @IsDateString()
+  @Matches(DATE_PREFIX, { message: 'Use el formato AAAA-MM-DD[THH:mm:ssZ]' })
+  @IsDateString({ strict: true, strictSeparator: true })
   @IsOptional()
   deliveryDate?: string;
 
@@ -82,7 +88,7 @@ export class UpdateTaskDto {
     required: false,
   })
   @IsEnum(TaskStatus)
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   status?: TaskStatus;
 
   /**
@@ -125,6 +131,12 @@ export class UpdateTaskDto {
     isArray: true,
     required: false,
   })
+  @ArrayMaxSize(20)
+  @MaxLength(50, { each: true })
+  @Matches(/^[^,]*$/, {
+    each: true,
+    message: 'Las tags no admiten comas',
+  })
   @IsArray()
   @IsString({ each: true })
   @IsOptional()
@@ -141,6 +153,6 @@ export class UpdateTaskDto {
     required: false,
   })
   @IsBoolean()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   isPublic?: boolean;
 }

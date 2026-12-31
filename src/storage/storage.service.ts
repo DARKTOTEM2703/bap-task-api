@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto';
+import { extname } from 'path';
 import {
   Injectable,
   InternalServerErrorException,
@@ -237,7 +239,9 @@ export class StorageService {
     }
 
     const timestamp = Date.now();
-    const fileKey = `tasks/${taskId}/${timestamp}-${filename}`;
+    // El nombre original no va en la clave: puede exceder los 255 bytes por
+    // segmento que admite el almacenamiento. Se conserva en la base de datos
+    const fileKey = `tasks/${taskId}/${timestamp}-${randomUUID()}${extname(filename).toLowerCase()}`;
 
     try {
       // Asegurar que el bucket existe

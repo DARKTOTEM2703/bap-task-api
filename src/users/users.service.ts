@@ -36,7 +36,15 @@ export class UsersService {
       name,
     });
 
-    return this.usersRepository.save(user);
+    try {
+      return await this.usersRepository.save(user);
+    } catch (error) {
+      // Dos registros simultáneos: decide el índice único
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+        throw new ConflictException('El email ya está registrado');
+      }
+      throw error;
+    }
   }
 
   /**

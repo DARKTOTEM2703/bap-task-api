@@ -1,4 +1,10 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  UseGuards,
+  ParseIntPipe,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -84,7 +90,7 @@ export class AuditController {
     status: 404,
     description: 'Registro no encontrado',
   })
-  findOne(@Param('id') id: string) {
-    return this.auditService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.auditService.findOne(id);
   }
 }
