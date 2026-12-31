@@ -6,11 +6,15 @@ import {
   IsEnum,
   IsArray,
   IsBoolean,
+  Matches,
+  ArrayMaxSize,
   MinLength,
   MaxLength,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { TaskStatus } from '../entities/task.entity';
+
+import { DATE_PREFIX } from './date-format';
 
 /**
  * DTO para crear una nueva tarea
@@ -75,8 +79,9 @@ export class CreateTaskDto {
     format: 'date-time',
     required: true,
   })
+  @Matches(DATE_PREFIX, { message: 'Use el formato AAAA-MM-DD[THH:mm:ssZ]' })
   @IsDateString(
-    {},
+    { strict: true, strictSeparator: true },
     { message: 'Debe proporcionar una fecha válida en formato ISO 8601' },
   )
   @IsNotEmpty({ message: 'La fecha de entrega es requerida' })
@@ -149,6 +154,12 @@ export class CreateTaskDto {
     type: [String],
     isArray: true,
     required: false,
+  })
+  @ArrayMaxSize(20)
+  @MaxLength(50, { each: true })
+  @Matches(/^[^,]*$/, {
+    each: true,
+    message: 'Las tags no admiten comas',
   })
   @IsArray({ message: 'Las tags deben ser un array' })
   @IsString({ each: true, message: 'Cada tag debe ser un texto' })

@@ -25,6 +25,8 @@ import {
   ApiConsumes,
   ApiBody,
 } from '@nestjs/swagger';
+import { isISO8601 } from 'class-validator';
+import { DATE_PREFIX } from './dto/date-format';
 import { Readable } from 'stream';
 import Busboy from 'busboy';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
@@ -58,6 +60,8 @@ export class TasksController {
   // File validation constants
   private readonly FILE_VALIDATION = {
     MAX_SIZE_BYTES: 5 * 1024 * 1024, // 5MB
+    // Margen para delimitadores y cabeceras del multipart
+    MULTIPART_OVERHEAD_BYTES: 64 * 1024,
     ALLOWED_MIMES: ['application/pdf', 'image/png', 'image/jpeg'] as const,
     ALLOWED_EXTENSIONS: ['.pdf', '.png', '.jpg', '.jpeg'] as const,
     // La clave del objeto añade prefijo y debe caber en varchar(255)
@@ -165,6 +169,11 @@ export class TasksController {
 
         file.on('end', () => {
           fileBuffer = Buffer.concat(chunks);
+
+          if (fileBuffer.length === 0) {
+            reject(new BadRequestException('El archivo está vacío'));
+            return;
+          }
 
           // Validar tamaño final
           if (fileBuffer.length > this.FILE_VALIDATION.MAX_SIZE_BYTES) {
@@ -348,6 +357,27 @@ export class TasksController {
     @Query('orderBy') orderBy = 'createdAt',
     @Query('orderDirection') orderDirection: 'ASC' | 'DESC' = 'DESC',
   ) {
+    const direction = String(orderDirection).toUpperCase();
+    if (direction !== 'ASC' && direction !== 'DESC') {
+      throw new BadRequestException('orderDirection debe ser ASC o DESC');
+    }
+    for (const [name, value] of Object.entries({ page, limit })) {
+      if (!/^[1-9]\d{0,8}$/.test(String(value))) {
+        throw new BadRequestException(`${name} debe ser un entero positivo`);
+      }
+    }
+    for (const [name, value] of Object.entries({ startDate, endDate })) {
+      if (
+        value &&
+        !(
+          DATE_PREFIX.test(value) &&
+          isISO8601(value, { strict: true, strictSeparator: true })
+        )
+      ) {
+        throw new BadRequestException(`${name} no es una fecha válida`);
+      }
+    }
+
     return this.tasksService.findAll(
       req.user.id,
       +page,
@@ -358,7 +388,7 @@ export class TasksController {
       responsible,
       tags,
       orderBy,
-      orderDirection,
+      direction,
     );
   }
 
@@ -390,8 +420,11 @@ export class TasksController {
     status: 403,
     description: 'No tienes permiso para ver esta tarea privada',
   })
-  findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.tasksService.findOne(+id, req.user?.id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.tasksService.findOne(id, req.user?.id);
   }
 
   /**
@@ -423,11 +456,11 @@ export class TasksController {
     description: 'No tienes permiso para editar esta tarea',
   })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Body() updateTaskDto: UpdateTaskDto,
     @Request() req: AuthenticatedRequest,
   ) {
-    return this.tasksService.update(+id, updateTaskDto, req.user.id);
+    return this.tasksService.update(id, updateTaskDto, req.user.id);
   }
 
   /**
@@ -458,8 +491,11 @@ export class TasksController {
     status: 403,
     description: 'No tienes permiso para eliminar esta tarea',
   })
-  remove(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
-    return this.tasksService.remove(+id, req.user.id);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Request() req: AuthenticatedRequest,
+  ) {
+    return this.tasksService.remove(id, req.user.id);
   }
 
   /**
@@ -566,7 +602,7 @@ export class TasksController {
     description: 'Archivo muy grande (máximo 5MB)',
   })
   async uploadFile(
-    @Param('id') id: string,
+    @Param('id', ParseIntPipe) id: number,
     @Request() req: StreamRequest,
   ): Promise<{
     success: boolean;
@@ -574,7 +610,7 @@ export class TasksController {
     file: { url: string; filename: string; size: number; mimetype: string };
   }> {
     const logger = new Logger('TasksController.uploadFile');
-    const taskId = +id;
+    const taskId = id;
 
     /**
      * Extraer información del request
@@ -592,7 +628,9 @@ export class TasksController {
     // Validar Content-Length (primera capa)
     if (
       contentLength &&
-      parseInt(contentLength) > this.FILE_VALIDATION.MAX_SIZE_BYTES
+      parseInt(contentLength) >
+        this.FILE_VALIDATION.MAX_SIZE_BYTES +
+          this.FILE_VALIDATION.MULTIPART_OVERHEAD_BYTES
     ) {
       throw new BadRequestException(
         `Archivo demasiado grande: ${(
@@ -620,7 +658,11 @@ export class TasksController {
         totalSize += chunk.length;
 
         // Validar tamaño mientras se recibe (segunda capa)
-        if (totalSize > this.FILE_VALIDATION.MAX_SIZE_BYTES) {
+        if (
+          totalSize >
+          this.FILE_VALIDATION.MAX_SIZE_BYTES +
+            this.FILE_VALIDATION.MULTIPART_OVERHEAD_BYTES
+        ) {
           req.pause();
 
           req.connection.destroy();

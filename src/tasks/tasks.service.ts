@@ -15,6 +15,10 @@ import { Task } from './entities/task.entity';
 import { AuditService } from '../audit/audit.service';
 import { StorageService } from '../storage/storage.service';
 
+/** Con hora se envía como Date para que MySQL compare en su misma zona */
+const toQueryDate = (value: string): string | Date =>
+  value.length === 10 ? value : new Date(value);
+
 @Injectable()
 export class TasksService {
   private readonly logger = new Logger(TasksService.name);
@@ -83,10 +87,18 @@ export class TasksService {
       queryBuilder.andWhere('task.status = :status', { status });
     }
 
-    if (startDate && endDate) {
+    // Cada extremo filtra por sí solo; una fecha sin hora incluye todo el día
+    if (startDate) {
+      queryBuilder.andWhere('task.deliveryDate >= :startDate', {
+        startDate: toQueryDate(startDate),
+      });
+    }
+    if (endDate) {
       queryBuilder.andWhere(
-        'task.deliveryDate BETWEEN :startDate AND :endDate',
-        { startDate, endDate },
+        endDate.length === 10
+          ? 'task.deliveryDate < DATE_ADD(:endDate, INTERVAL 1 DAY)'
+          : 'task.deliveryDate <= :endDate',
+        { endDate: toQueryDate(endDate) },
       );
     }
 
@@ -95,10 +107,22 @@ export class TasksService {
     }
 
     if (tags) {
-      const tagsArray = tags.split(',').map((t) => t.trim());
-      queryBuilder.andWhere('FIND_IN_SET(:tag, task.tags)', {
-        tag: tagsArray[0],
-      });
+      // Coincide con cualquiera de las etiquetas pedidas
+      const wanted = String(tags)
+        .split(',')
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+      if (wanted.length) {
+        queryBuilder.andWhere(
+          new Brackets((qb) => {
+            wanted.forEach((tag, index) =>
+              qb.orWhere(`FIND_IN_SET(:tag${index}, task.tags)`, {
+                [`tag${index}`]: tag,
+              }),
+            );
+          }),
+        );
+      }
     }
 
     // Aplicar ordenamiento
