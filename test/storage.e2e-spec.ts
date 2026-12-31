@@ -1,11 +1,12 @@
 import { randomUUID } from 'crypto';
 import { Test } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
+import { StorageService } from './../src/storage/storage.service';
 
 describe('Adjuntos en MinIO (e2e)', () => {
   let app: INestApplication<App>;
@@ -123,6 +124,56 @@ describe('Adjuntos en MinIO (e2e)', () => {
     await download(privada, other).expect(403);
     await download(publica, other).expect(200);
     await request(server()).get(`/tasks/${publica}/file`).expect(401);
+  });
+
+  it('no conserva el objeto al reemplazar el adjunto ni al borrar', async () => {
+    const storage = app.get(StorageService);
+    const id = await createTask();
+    const currentKey = async () => {
+      const res = await request(server())
+        .get(`/tasks/${id}`)
+        .set('Authorization', owner)
+        .expect(200);
+      return (res.body as { fileKey: string }).fileKey;
+    };
+
+    await upload(id, pdf(), 'uno.pdf').expect(201);
+    const first = await currentKey();
+    await upload(id, pdf(), 'dos.pdf').expect(201);
+    const second = await currentKey();
+    await expect(storage.downloadFile(first)).rejects.toThrow(
+      NotFoundException,
+    );
+
+    await request(server())
+      .delete(`/tasks/${id}`)
+      .set('Authorization', owner)
+      .expect(200);
+    await expect(storage.downloadFile(second)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('un multipart incompleto responde 400 y la API sigue en pie', async () => {
+    const id = await createTask();
+    await request(server())
+      .post(`/tasks/${id}/upload`)
+      .set('Authorization', owner)
+      .set('Content-Type', 'multipart/form-data; boundary=xx')
+      .send(
+        '--xx\r\nContent-Disposition: form-data; name="x"; filename="a"\r\n\r\nabc',
+      )
+      .expect(400);
+    await download(id, owner).expect(404);
+  });
+
+  it('limita los intentos de inicio de sesión', async () => {
+    const attempt = () =>
+      request(server())
+        .post('/auth/login')
+        .send({ email: 'nadie@example.com', password: randomUUID() });
+    for (let i = 0; i < 10; i++) await attempt().expect(401);
+    await attempt().expect(429);
   });
 
   it('responde 404 sin adjunto o sin tarea, y 400 con nombres larguísimos', async () => {

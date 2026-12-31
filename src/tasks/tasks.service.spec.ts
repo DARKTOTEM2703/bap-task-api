@@ -16,7 +16,7 @@ describe('TasksService: permisos de escritura', () => {
     delete: jest.fn(),
   };
   const audit = { logAction: jest.fn() };
-  const storage = { uploadFileStream: jest.fn() };
+  const storage = { uploadFileStream: jest.fn(), deleteFile: jest.fn() };
   const service = new TasksService(
     repo as unknown as Repository<Task>,
     audit as unknown as AuditService,
@@ -70,6 +70,17 @@ describe('TasksService: permisos de escritura', () => {
       expect(storage.uploadFileStream).toHaveBeenCalledTimes(1);
       expect(repo.delete).toHaveBeenCalledWith(1);
     });
+  });
+
+  it('borra el adjunto anterior al reemplazarlo y al borrar la tarea', async () => {
+    repo.findOneBy.mockResolvedValue({ id: 1, userId: OWNER, fileKey: 'old' });
+
+    await upload(OWNER);
+    expect(storage.deleteFile).toHaveBeenLastCalledWith('old');
+
+    storage.deleteFile.mockRejectedValue(new Error('sin almacenamiento'));
+    await expect(service.remove(1, OWNER)).resolves.toBeDefined();
+    expect(storage.deleteFile).toHaveBeenCalledTimes(2);
   });
 
   it('la lectura no cambia: pública para todos, privada solo para el dueño', async () => {

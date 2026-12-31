@@ -95,7 +95,7 @@ npm test              # unitarias
 npm run test:e2e      # requiere MySQL y MinIO con .env configurado
 ```
 
-Verificación del 30-dic-2026 (local): compilación y lint sin errores; unitarias **26/26**; e2e **14/14** con MySQL 8 y MinIO desechables.
+Verificación del 30-dic-2026 (local): compilación y lint sin errores; unitarias **33/33**; e2e **17/17** con MySQL 8 y MinIO desechables.
 
 El workflow `CI` corre lint, compilación, unitarias, migraciones, comprobación de esquema y e2e en cada PR y en `main`.
 
@@ -103,6 +103,7 @@ MinIO ya no publica imágenes oficiales descargables; `docker-compose.yml` usa l
 
 ## Seguridad y decisiones técnicas
 
+- **Límite de peticiones:** 10 por minuto por IP en registro e inicio de sesión, 20 en la carga de archivos.
 - **Fallar al arrancar:** Joi valida el entorno sin incluir secretos en los mensajes de error.
 - **Archivos:** límite de tamaño en `Content-Length` y durante la recepción, validación de tipo declarado y bucket privado: solo se descargan a través de la API.
 - **Escritura solo del dueño:** hacer pública una tarea abre la lectura, no la edición, el borrado ni los adjuntos.
@@ -112,8 +113,10 @@ MinIO ya no publica imágenes oficiales descargables; `docker-compose.yml` usa l
 ## Limitaciones conocidas
 
 - El tipo de archivo se valida por lo que declara el cliente, no por su contenido.
-- Borrar una tarea o reemplazar su adjunto deja el objeto anterior en el almacenamiento.
-- Sin límite de intentos en el inicio de sesión ni cabeceras con `helmet`.
+- No hay cuota de almacenamiento por usuario.
+- El límite de intentos es por IP y en memoria: detrás de un proxy o con varias instancias hay que configurarlo aparte.
+- El registro indica si un correo ya existe (409).
+- Sin cabeceras con `helmet`.
 - La auditoría se devuelve sin paginar.
 - El repositorio no escanea secretos en CI; `ggshield` corre en el hook local de pre-commit.
 
