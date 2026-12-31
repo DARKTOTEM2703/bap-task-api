@@ -97,7 +97,7 @@ npm run test:e2e      # requiere MySQL y MinIO con .env configurado
 
 Verificación del 30-dic-2026 (local): compilación y lint sin errores; unitarias **26/26**; e2e **14/14** con MySQL 8 y MinIO desechables.
 
-El workflow `CI` corre lint, compilación, unitarias, migraciones, comprobación de esquema y e2e en cada PR y en `master`.
+El workflow `CI` corre lint, compilación, unitarias, migraciones, comprobación de esquema y e2e en cada PR y en `main`.
 
 MinIO ya no publica imágenes oficiales descargables; `docker-compose.yml` usa la de Chainguard fijada por digest.
 
